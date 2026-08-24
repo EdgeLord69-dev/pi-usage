@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { PROVIDER_LABELS, PROVIDER_TTLS_MS } from "../shared/constants.ts";
 import type { UsageDeps } from "../shared/deps.ts";
-import type { LiveUsageWindow, UsageProviderAdapter } from "../shared/types.ts";
+import type { LiveUsageWindow, UsageProviderAdapter, UsageResetCredit } from "../shared/types.ts";
 import {
   fetchWithLiveRuntime,
   fetchWithTimeout,
@@ -159,7 +159,34 @@ function normalizeOpenAIWindows(
 
   return windows;
 }
-
+function normalizeResetCredits(payload: Record<string, unknown>): UsageResetCredit[] | undefined {
+  const raw =
+    payload.rate_limit_reset_credits ??
+    payload.rateLimitResetCredits ??
+    payload.reset_credits;
+  const summary = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : undefined;
+  const entries = Array.isArray(raw)
+    ? raw
+    : Array.isArray(summary?.credits)
+      ? summary.credits
+      : [];
+  const credits = entries.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const value = entry as Record<string, unknown>;
+    const expiresAt = parseEpochMs(value.expires_at ?? value.expiresAt);
+    return [{
+      ...(typeof value.id === "string" ? { id: value.id } : {}),
+      ...(typeof value.title === "string" ? { title: value.title } : {}),
+      ...(typeof value.description === "string" ? { description: value.description } : {}),
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+    }];
+  });
+  if (credits.length > 0) return credits;
+  const count = typeof summary?.available_count === "number"
+    ? summary.available_count
+    : typeof summary?.availableCount === "number" ? summary.availableCount : 0;
+  return count > 0 ? Array.from({ length: count }, () => ({})) : undefined;
+}
 export function createOpenAICodexProvider(
   deps: UsageDeps,
 ): UsageProviderAdapter {
@@ -243,6 +270,9 @@ export function createOpenAICodexProvider(
                 sourceLabel: "ChatGPT usage API",
                 sourceKind: "live",
                 windows,
+                ...(normalizeResetCredits(data)
+                  ? { resetCredits: normalizeResetCredits(data) }
+                  : {}),
                 diagnostics: [],
               },
             };

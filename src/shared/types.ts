@@ -30,6 +30,13 @@ export interface LiveUsageWindow {
   unavailableReason?: string;
 }
 
+export interface UsageResetCredit {
+  id?: string;
+  title?: string;
+  description?: string;
+  expiresAt?: number;
+}
+
 export interface ProviderUsageSnapshot {
   providerId: ProviderId;
   providerLabel: string;
@@ -45,6 +52,7 @@ export interface ProviderUsageSnapshot {
   windows: LiveUsageWindow[];
   diagnostics: string[];
   planName?: string;
+  resetCredits?: UsageResetCredit[];
 }
 
 export type ProviderFetchStrategy = "offline" | "api";
