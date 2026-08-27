@@ -347,6 +347,33 @@ describe("usage extension", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+	it("force-refreshes providers for refresh requests", async () => {
+		const root = mkTmp();
+		const fetch = vi.fn(async () => {
+			throw new Error("offline");
+		});
+		const pi = createPiMock();
+		createUsageExtension({
+			deps: {
+				agentDir: () => root,
+				fetch: fetch as never,
+				env: { OPENAI_CODEX_ACCESS_TOKEN: "token" },
+			},
+		})(pi as never);
+		pi.trigger("session_start", {}, { model: { provider: "openai-codex" } });
+		await waitForEvent(pi, USAGE_CORE_READY_EVENT);
+		fetch.mockClear();
+		let replied = false;
+		pi.events.emit(USAGE_CORE_REQUEST_EVENT, {
+			type: "refresh",
+			reply: () => { replied = true; },
+		});
+		await waitForCondition(() => replied);
+		expect(fetch).toHaveBeenCalled();
+		pi.trigger("session_shutdown");
+		rmSync(root, { recursive: true, force: true });
+	});
+
   it("respects model_select and turn events for provider detection", async () => {
     const root = mkTmp();
     const sessions = join(root, "sessions");

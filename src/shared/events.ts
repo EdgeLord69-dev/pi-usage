@@ -12,3 +12,8 @@ export interface UsageCoreCurrentRequest {
   type: "current";
   reply(payload: UsageCorePayload): void;
 }
+
+export interface UsageCoreRefreshRequest {
+	type: "refresh";
+	reply(payload: UsageCorePayload): void;
+}

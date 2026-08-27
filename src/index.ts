@@ -5,6 +5,7 @@ import {
 	USAGE_CORE_REQUEST_EVENT,
 	USAGE_CORE_UPDATE_CURRENT_EVENT,
 	type UsageCoreCurrentRequest,
+	type UsageCoreRefreshRequest,
 } from "./shared/events.ts";
 import { openDashboard } from "./tui/dashboard.ts";
 
@@ -32,6 +33,15 @@ function isCurrentRequest(value: unknown): value is UsageCoreCurrentRequest {
 		typeof value === "object" &&
 		value !== null &&
 		(value as { type?: unknown }).type === "current" &&
+		typeof (value as { reply?: unknown }).reply === "function"
+	);
+}
+
+function isRefreshRequest(value: unknown): value is UsageCoreRefreshRequest {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		(value as { type?: unknown }).type === "refresh" &&
 		typeof (value as { reply?: unknown }).reply === "function"
 	);
 }
@@ -126,8 +136,15 @@ export function createUsageExtension(options?: UsageExtensionOptions) {
 		const unsubscribeRequestCurrent = pi.events.on(
 			USAGE_CORE_REQUEST_EVENT,
 			(payload: unknown) => {
-				if (!isCurrentRequest(payload)) return;
-				payload.reply({ state: core.getState() });
+				if (isCurrentRequest(payload)) {
+					payload.reply({ state: core.getState() });
+					return;
+				}
+				if (!isRefreshRequest(payload)) return;
+				void core.emitProviderUpdate(true).then(
+					() => payload.reply({ state: core.getState() }),
+					() => payload.reply({ state: core.getState() }),
+				);
 			},
 		);
 
